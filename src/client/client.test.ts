@@ -41,6 +41,38 @@ describe('Client-side cookie operations', () => {
     expect(value).toBeUndefined();
   });
 
+  describe('custom decoding', () => {
+    beforeEach(() => {
+      jest.spyOn(document, 'cookie', 'get').mockReturnValue('legacy=%252F==; empty=');
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    test('getCookie decodes only the requested cookie, including an empty value', () => {
+      const decode = jest.fn((value: string) => value && `decoded:${value}`);
+      const options = { path: '/', decode };
+
+      expect(getCookie('legacy')).toBe('%2F==');
+      expect(getCookie('legacy', options)).toBe('decoded:%252F==');
+      expect(getCookie('empty', options)).toBe('');
+      expect(getCookie('missing', options)).toBeUndefined();
+      expect(getCookie('toString', options)).toBeUndefined();
+      expect(hasCookie('legacy', options)).toBe(true);
+      expect(decode.mock.calls).toEqual([['%252F=='], ['']]);
+    });
+
+    test('getCookies decodes each raw value once and leaves default reads unchanged', () => {
+      const rawCookies = { legacy: '%252F==', empty: '' };
+      const decode = jest.fn((value: string) => `decoded:${value}`);
+
+      expect(getCookies({ decode })).toEqual({ legacy: 'decoded:%252F==', empty: 'decoded:' });
+      expect(decode.mock.calls).toEqual([['%252F=='], ['']]);
+      expect(getCookies()).toEqual(rawCookies);
+    });
+  });
+
   test('setCookie should handle complex values', () => {
     const complexValue = { key: 'value', nested: { array: [1, 2, 3] } };
     setCookie('complexKey', complexValue);

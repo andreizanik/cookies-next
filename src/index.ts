@@ -1,13 +1,13 @@
 import * as clientCookies from './client';
 import * as serverCookies from './server';
 export * from './common/types';
-import type { OptionsType } from './common/types';
+import type { CookieReadOptions, OptionsType } from './common/types';
 import { isClientSide } from './common/utils';
 
-export const getCookies = (options?: OptionsType) =>
+export const getCookies = (options?: CookieReadOptions) =>
   isClientSide(options) ? clientCookies.getCookies(options) : serverCookies.getCookies(options);
 
-export const getCookie = (key: string, options?: OptionsType) =>
+export const getCookie = (key: string, options?: CookieReadOptions) =>
   isClientSide(options) ? clientCookies.getCookie(key, options) : serverCookies.getCookie(key, options);
 
 export const setCookie = (key: string, data: any, options?: OptionsType) =>

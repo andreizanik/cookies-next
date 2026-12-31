@@ -1,6 +1,6 @@
 import { serialize } from 'cookie';
-import type { OptionsType, TmpCookiesObj, CookieValueTypes } from '../common/types';
-import { stringify, decode, isClientSide, getRenderPhase } from '../common/utils';
+import type { CookieReadOptions, OptionsType, TmpCookiesObj, CookieValueTypes } from '../common/types';
+import { stringify, decodeCookieValues, getCookieValue, isClientSide, getRenderPhase } from '../common/utils';
 
 const ensureClientSide = (options?: OptionsType) => {
   if (!isClientSide(options)) {
@@ -10,8 +10,8 @@ const ensureClientSide = (options?: OptionsType) => {
   }
 };
 
-const getCookies = (_options?: OptionsType): TmpCookiesObj | undefined => {
-  ensureClientSide(_options);
+const readCookies = (options?: OptionsType): TmpCookiesObj | undefined => {
+  ensureClientSide(options);
   if (getRenderPhase() === 'server') {
     return;
   }
@@ -28,12 +28,13 @@ const getCookies = (_options?: OptionsType): TmpCookiesObj | undefined => {
   return cookies;
 };
 
-const getCookie = (key: string, options?: OptionsType): CookieValueTypes => {
-  ensureClientSide(options);
-  const _cookies = getCookies(options);
-  const value = _cookies?.[key];
-  if (value === undefined) return undefined;
-  return decode(value);
+const getCookies = (options?: CookieReadOptions): TmpCookiesObj | undefined => {
+  const cookies = readCookies(options);
+  return cookies && options?.decode ? decodeCookieValues(cookies, options.decode) : cookies;
+};
+
+const getCookie = (key: string, options?: CookieReadOptions): CookieValueTypes => {
+  return getCookieValue(readCookies(options), key, options?.decode);
 };
 
 const setCookie = (key: string, data: any, options?: OptionsType): void => {
@@ -54,7 +55,7 @@ const deleteCookie = (key: string, options?: OptionsType): void => {
 const hasCookie = (key: string, options?: OptionsType): boolean => {
   ensureClientSide(options);
   if (!key) return false;
-  const cookies = getCookies(options);
+  const cookies = readCookies(options);
   if (!cookies) {
     return false;
   }
