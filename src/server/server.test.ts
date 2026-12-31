@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getCookies, getCookie, setCookie, deleteCookie, hasCookie } from './index';
 import { HttpContext } from '../common/types';
 import { IncomingMessage, ServerResponse } from 'http';
+import { Socket } from 'net';
 
 describe('Server-side cookie functions', () => {
   beforeEach(() => {
@@ -91,6 +92,66 @@ describe('Server-side cookie functions', () => {
       } as unknown as NextRequest;
       const value = await getCookie('nonexistent', { req: mockReq });
       expect(value).toBeUndefined();
+    });
+  });
+
+  describe('custom decoding', () => {
+    const req = new IncomingMessage(new Socket());
+    req.headers.cookie = 'legacy=%252F; legacy=ignored; empty=';
+
+    it('decodes only the requested raw header value, including an empty value', async () => {
+      const decode = jest.fn((value: string) => value && `decoded:${value}`);
+      const options = { req, decode };
+
+      await expect(getCookie('legacy', { req })).resolves.toBe('/');
+      await expect(getCookie('legacy', options)).resolves.toBe('decoded:%252F');
+      await expect(getCookie('empty', options)).resolves.toBe('');
+      await expect(getCookie('missing', options)).resolves.toBeUndefined();
+      expect(decode.mock.calls).toEqual([['%252F'], ['']]);
+    });
+
+    it('decodes each returned header value once without percent-decoding first', async () => {
+      const decode = jest.fn((value: string) => `decoded:${value}`);
+
+      await expect(getCookies({ req })).resolves.toEqual({ legacy: '%2F', empty: '' });
+      await expect(getCookies({ req, decode })).resolves.toEqual({ legacy: 'decoded:%252F', empty: 'decoded:' });
+      expect(decode.mock.calls).toEqual([['%252F'], ['']]);
+    });
+
+    it.each(['getCookie', 'getCookies'])('propagates decoder errors from %s without retrying', async getter => {
+      const error = new Error('Invalid legacy cookie');
+      const decode = jest.fn(() => {
+        throw error;
+      });
+      const options = { req, decode };
+
+      await expect(getter === 'getCookie' ? getCookie('legacy', options) : getCookies(options)).rejects.toBe(error);
+      expect(decode.mock.calls).toEqual([['%252F']]);
+    });
+
+    it('passes cookie store values to both getters as provided by Next.js', async () => {
+      const cookies = jest.fn().mockResolvedValue({
+        getAll: () => [{ name: 'legacy', value: 'provided%2F' }],
+        set: jest.fn(),
+      });
+      const decode = jest.fn((value: string) => `decoded:${value}`);
+
+      await expect(getCookie('legacy', { cookies, decode })).resolves.toBe('decoded:provided%2F');
+      await expect(getCookies({ cookies, decode })).resolves.toEqual({ legacy: 'decoded:provided%2F' });
+      expect(decode.mock.calls).toEqual([['provided%2F'], ['provided%2F']]);
+    });
+
+    it('decodes middleware cookie values without mutating them or affecting hasCookie', async () => {
+      const cookies = { legacy: 'provided%2F' };
+      const middlewareReq = Object.assign(new IncomingMessage(new Socket()), { headers: req.headers, cookies });
+      const decode = jest.fn((value: string) => `decoded:${value}`);
+      const options = { req: middlewareReq, decode };
+
+      await expect(getCookie('legacy', options)).resolves.toBe('decoded:provided%2F');
+      await expect(getCookies(options)).resolves.toEqual({ legacy: 'decoded:provided%2F' });
+      await expect(hasCookie('legacy', options)).resolves.toBe(true);
+      expect(decode.mock.calls).toEqual([['provided%2F'], ['provided%2F']]);
+      expect(cookies).toEqual({ legacy: 'provided%2F' });
     });
   });
 

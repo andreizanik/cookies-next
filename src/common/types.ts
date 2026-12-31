@@ -35,6 +35,9 @@ export type NextContext = {
   cookies?: CookiesFn;
 };
 export type OptionsType = HttpContext | NextContext;
+export type CookieReadOptions = OptionsType & {
+  decode?: (value: string) => string;
+};
 
 export type CookiesFn = typeof cookies;
 export type NextCookies = NextCookiesResponse['cookies'] | NextCookiesRequest['cookies'];

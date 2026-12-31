@@ -416,6 +416,7 @@ deleteCookie('key', options);
 - `req`: Required for server-side operations (except when using `cookies` function)
 - `res`: Required for server-side operations (except when using `cookies` function)
 - `cookies`: Function from `next/headers`, used in App Router for server-side operations
+- `decode`: Optional `(value: string) => string` callback for `getCookie` and `getCookies`
 - `domain`: Specifies the cookie's domain
 - `path`: Specifies the cookie's path
 - `maxAge`: Specifies the cookie's maximum age in seconds
@@ -424,6 +425,20 @@ deleteCookie('key', options);
 - `sameSite`: Sets the SameSite attribute ('strict', 'lax', or 'none')
 
 For more detailed options, refer to the [cookie specification](https://tools.ietf.org/html/rfc6265).
+
+### Custom cookie decoding
+
+Set `decode` on a client- or server-side read to replace any default decoding performed by `cookies-next` for that call. The callback runs once per returned cookie value, including an empty string, and is not called for a missing cookie. If you omit `decode`, each getter keeps its existing behavior.
+
+For example, on the server:
+
+```typescript
+const decode = (value: string) => Buffer.from(value, 'base64').toString('utf8');
+const value = await getCookie('legacy', { req, decode });
+const values = await getCookies({ req, decode });
+```
+
+When reading from `document.cookie` or parsing a Node request's `Cookie` header, `cookies-next` passes the value to `decode` without percent-decoding it first. Next.js or middleware may have already decoded values they provide, so `decode` is not a raw-cookie API.
 
 ## Supporters
 

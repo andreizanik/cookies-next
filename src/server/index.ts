@@ -1,5 +1,6 @@
 import { serialize, parse, SerializeOptions } from 'cookie';
 import type {
+  CookieReadOptions,
   OptionsType,
   TmpCookiesObj,
   CookieValueTypes,
@@ -7,7 +8,7 @@ import type {
   HttpContext,
   NextContext,
 } from '../common/types';
-import { stringify, decode, isClientSide } from '../common/utils';
+import { stringify, decodeCookieValues, getCookieValue, isClientSide } from '../common/utils';
 
 const ensureServerSide = (context?: OptionsType) => {
   if (isClientSide(context)) {
@@ -43,7 +44,7 @@ const transformAppRouterCookies = (cookies: NextCookies): TmpCookiesObj => {
   return _cookies;
 };
 
-const getCookies = async (options?: OptionsType): Promise<TmpCookiesObj> => {
+const readCookies = async (options?: OptionsType, rawHeader = false): Promise<TmpCookiesObj> => {
   ensureServerSide(options);
   // Use Next.js context if available
   if (isContextFromNext(options)) {
@@ -69,18 +70,23 @@ const getCookies = async (options?: OptionsType): Promise<TmpCookiesObj> => {
   }
 
   if (httpRequest?.headers.cookie) {
-    return parse(httpRequest.headers.cookie);
+    // Decode outside the parser so getCookie only passes the requested value to the callback.
+    return parse(httpRequest.headers.cookie, rawHeader ? { decode: value => value } : undefined);
   }
 
   return {};
 };
 
-const getCookie = async (key: string, options?: OptionsType): Promise<CookieValueTypes> => {
-  ensureServerSide(options);
-  const cookies = await getCookies(options);
-  const value = cookies[key];
-  if (value === undefined) return undefined;
-  return decode(value);
+const getCookies = async (options?: CookieReadOptions): Promise<TmpCookiesObj> => {
+  const customDecode = options?.decode;
+  const cookies = await readCookies(options, !!customDecode);
+  return customDecode ? decodeCookieValues(cookies, customDecode) : cookies;
+};
+
+const getCookie = async (key: string, options?: CookieReadOptions): Promise<CookieValueTypes> => {
+  const customDecode = options?.decode;
+  const cookies = await readCookies(options, !!customDecode);
+  return getCookieValue(cookies, key, customDecode);
 };
 
 const setCookie = async (key: string, data: any, options?: OptionsType): Promise<void> => {
@@ -146,7 +152,7 @@ const deleteCookie = async (key: string, options?: OptionsType): Promise<void> =
 const hasCookie = async (key: string, options?: OptionsType): Promise<boolean> => {
   ensureServerSide(options);
   if (!key) return false;
-  const cookie = await getCookies(options);
+  const cookie = await readCookies(options);
   return cookie.hasOwnProperty(key);
 };
 
